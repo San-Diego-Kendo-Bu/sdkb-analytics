@@ -196,9 +196,16 @@ exports.handler = async (event) => {
                 notificationJobs.push({ type: "notice", emails: [...guestFamilyEmails], title: title.trim(), dueDate: next_due_date });
             }
         } else {
-            const familyMemberRows = await query(`SELECT DISTINCT member_id FROM family_members`);
-            const familyMemberIdSet = new Set(familyMemberRows.rows.map((r) => Number(r.member_id)));
-            const targets = filterMembers(allMembers, broadcast_target).filter((m) => !familyMemberIdSet.has(m.member_id));
+            // "all" has no discount to protect, so it bills every active member regardless of
+            // family membership. The other targets (adults/students/kids/dojo_due) still exclude
+            // family members, since those are meant to be billed exclusively through "families".
+            const rawTargets = filterMembers(allMembers, broadcast_target);
+            let targets = rawTargets;
+            if (broadcast_target !== "all") {
+                const familyMemberRows = await query(`SELECT DISTINCT member_id FROM family_members`);
+                const familyMemberIdSet = new Set(familyMemberRows.rows.map((r) => Number(r.member_id)));
+                targets = rawTargets.filter((m) => !familyMemberIdSet.has(m.member_id));
+            }
             const memberIds = targets.map((m) => m.member_id);
             const memberEmails = [...new Set(targets.map((m) => m.email).filter(Boolean))];
 

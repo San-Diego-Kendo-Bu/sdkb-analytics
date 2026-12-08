@@ -95,6 +95,9 @@ exports.handler = async () => {
         const allMembers = await getAllMembers();
         const allMemberMap = new Map(allMembers.map((m) => [m.member_id, m]));
 
+        // "all" has no discount to protect, so it bills every active member regardless of
+        // family membership. The other targets (adults/students/kids/dojo_due) still exclude
+        // family members, since those are meant to be billed exclusively through "families".
         const familyMemberRows = await query(`SELECT DISTINCT member_id FROM family_members`);
         const familyMemberIdSet = new Set(familyMemberRows.rows.map((r) => Number(r.member_id)));
 
@@ -203,8 +206,10 @@ exports.handler = async () => {
 
                 } else {
                     const paymentId = await allocatePaymentId();
-                    const targets = filterMembers(allMembers, rec.broadcast_target)
-                        .filter((m) => !familyMemberIdSet.has(m.member_id));
+                    const rawTargets = filterMembers(allMembers, rec.broadcast_target);
+                    const targets = rec.broadcast_target === "all"
+                        ? rawTargets
+                        : rawTargets.filter((m) => !familyMemberIdSet.has(m.member_id));
                     const memberIds = targets.map((m) => m.member_id);
                     const memberEmails = [...new Set(targets.map((m) => m.email).filter(Boolean))];
 
